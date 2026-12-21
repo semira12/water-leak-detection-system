@@ -1,0 +1,433 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Smart Water Meter &amp; Leak Detector — Group 90</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <style>
+    :root {
+      --bg: #f4f6f9;
+      --card: #ffffff;
+      --text: #111827;
+      --muted: #6b7280;
+      --border: #e5e7eb;
+      --primary: #0f172a;
+      --green: #16a34a;
+      --green-bg: #dcfce7;
+      --amber: #d97706;
+      --amber-bg: #fef3c7;
+      --red: #dc2626;
+      --red-bg: #fee2e2;
+      --blue: #2563eb;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      padding: 16px;
+      line-height: 1.45;
+    }
+
+    .container { max-width: 1120px; margin: 0 auto; }
+
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 18px;
+      padding-bottom: 14px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    header h1 { font-size: 1.35rem; font-weight: 700; }
+    header p { font-size: 0.85rem; color: var(--muted); }
+
+    .status-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 0.82rem;
+      font-weight: 600;
+      padding: 6px 12px;
+      border-radius: 999px;
+      background: var(--green-bg);
+      color: var(--green);
+    }
+    .status-pill.offline { background: var(--red-bg); color: var(--red); }
+    .dot {
+      width: 8px; height: 8px; border-radius: 50%;
+      background: currentColor;
+    }
+
+    .grid-cards {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 14px;
+      margin-bottom: 18px;
+    }
+
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px;
+      box-shadow: 0 1px 2px rgba(0,0,0,0.03);
+    }
+
+    .card-label {
+      font-size: 0.78rem;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--muted);
+      margin-bottom: 6px;
+      font-weight: 600;
+    }
+
+    .card-value {
+      font-size: 1.75rem;
+      font-weight: 700;
+      margin-bottom: 4px;
+    }
+
+    .card-sub { font-size: 0.8rem; color: var(--muted); }
+
+    .badge {
+      display: inline-block;
+      padding: 3px 9px;
+      border-radius: 6px;
+      font-size: 0.78rem;
+      font-weight: 700;
+    }
+    .badge.normal { background: var(--green-bg); color: var(--green); }
+    .badge.warning { background: var(--amber-bg); color: var(--amber); }
+    .badge.leak { background: var(--red-bg); color: var(--red); }
+
+    .btn-row { display: flex; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
+    button {
+      cursor: pointer;
+      border: none;
+      border-radius: 8px;
+      padding: 9px 14px;
+      font-size: 0.85rem;
+      font-weight: 600;
+      transition: opacity 0.15s ease, transform 0.08s ease;
+    }
+    button:hover { opacity: 0.9; }
+    button:active { transform: scale(0.98); }
+    .btn-close { background: var(--red); color: #fff; }
+    .btn-open { background: var(--green); color: #fff; }
+    .btn-sim { background: #e5e7eb; color: #111827; font-size: 0.78rem; padding: 7px 11px; }
+    .btn-sim.warn { background: var(--amber-bg); color: #92400e; }
+    .btn-sim.burst { background: var(--red-bg); color: #991b1b; }
+
+    .main-grid {
+      display: grid;
+      grid-template-columns: 2fr 1fr;
+      gap: 14px;
+      margin-bottom: 18px;
+    }
+    @media (max-width: 820px) {
+      .main-grid { grid-template-columns: 1fr; }
+    }
+
+    .chart-wrap { position: relative; height: 270px; width: 100%; }
+
+    .alerts-list {
+      max-height: 270px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .alert-item {
+      border: 1px solid var(--border);
+      border-left: 4px solid var(--amber);
+      border-radius: 8px;
+      padding: 9px 11px;
+      font-size: 0.82rem;
+      background: #fffbeb;
+    }
+    .alert-item.burst {
+      border-left-color: var(--red);
+      background: #fef2f2;
+    }
+    .alert-item strong { display: block; margin-bottom: 2px; }
+    .empty-msg { color: var(--muted); font-size: 0.85rem; padding: 12px 0; }
+
+    .sim-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      background: var(--card);
+      border: 1px dashed #cbd5e1;
+      border-radius: 12px;
+      padding: 12px 16px;
+      margin-bottom: 18px;
+    }
+    .sim-bar span { font-size: 0.82rem; color: var(--muted); font-weight: 500; }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.82rem;
+    }
+    th, td {
+      text-align: left;
+      padding: 8px 10px;
+      border-bottom: 1px solid var(--border);
+    }
+    th {
+      font-size: 0.75rem;
+      text-transform: uppercase;
+      color: var(--muted);
+      background: #f9fafb;
+    }
+    .table-wrap { overflow-x: auto; max-height: 220px; overflow-y: auto; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div>
+        <h1>Smart Water Meter &amp; Leak Detector</h1>
+        <p>ESP32 Flow Telemetry &bull; Solenoid Shut-Off Valve &bull; Live SQLite Monitoring</p>
+      </div>
+      <div id="connBadge" class="status-pill offline">
+        <span class="dot"></span>
+        <span id="connText">Connecting...</span>
+      </div>
+    </header>
+
+    <!-- Live Metric Cards -->
+    <div class="grid-cards">
+      <div class="card">
+        <div class="card-label">Live Flow Rate</div>
+        <div class="card-value"><span id="flowRate">--</span> <span style="font-size:1rem;font-weight:500;">L/min</span></div>
+        <div class="card-sub">Normal: 1.50 – 12.0 L/min</div>
+      </div>
+
+      <div class="card">
+        <div class="card-label">Total Volume Used</div>
+        <div class="card-value"><span id="totalVol">--</span> <span style="font-size:1rem;font-weight:500;">L</span></div>
+        <div class="card-sub" id="lastUpdated">Waiting for telemetry...</div>
+      </div>
+
+      <div class="card">
+        <div class="card-label">Leak Detection Status</div>
+        <div style="margin: 6px 0 8px;">
+          <span id="leakBadge" class="badge normal">NORMAL</span>
+        </div>
+        <div class="card-sub" id="leakHint">Local buzzer &amp; LEDs synced</div>
+      </div>
+
+      <div class="card">
+        <div class="card-label">Solenoid Shut-Off Valve</div>
+        <div class="card-value" id="valveState" style="font-size:1.35rem;">OPEN</div>
+        <div class="card-sub">Pending command: <strong id="cmdValve">OPEN</strong></div>
+        <div class="btn-row">
+          <button class="btn-close" onclick="sendValveCommand('CLOSE')">Shut Off Valve</button>
+          <button class="btn-open" onclick="sendValveCommand('OPEN')">Open Valve</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Interactive Simulator Bar (for testing without hardware) -->
+    <div class="sim-bar">
+      <span><strong>Test Simulator</strong> (sends real HTTP POST to <code>/api/telemetry</code>):</span>
+      <div class="btn-row" style="margin:0;">
+        <button class="btn-sim" onclick="simulatePacket('NORMAL')">Send Normal Flow</button>
+        <button class="btn-sim warn" onclick="simulatePacket('SEEPAGE')">Send Low Flow (0.45 L/min)</button>
+        <button class="btn-sim burst" onclick="simulatePacket('BURST')">Send Burst Spike (15.8 L/min)</button>
+      </div>
+    </div>
+
+    <!-- Chart & Alerts -->
+    <div class="main-grid">
+      <div class="card">
+        <div class="card-label" style="margin-bottom:10px;">Flow Rate Over Time (L/min)</div>
+        <div class="chart-wrap">
+          <canvas id="flowChart"></canvas>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-label" style="margin-bottom:10px;">Recent Leak Alerts</div>
+        <div id="alertsList" class="alerts-list">
+          <div class="empty-msg">No leak alerts recorded yet.</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Recent SQLite Logs Table -->
+    <div class="card">
+      <div class="card-label" style="margin-bottom:10px;">Recent Consumption Logs (SQLite)</div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Timestamp (UTC)</th>
+              <th>Flow Rate (L/min)</th>
+              <th>Total Volume (L)</th>
+              <th>Valve State</th>
+              <th>Leak Status</th>
+            </tr>
+          </thead>
+          <tbody id="logsTableBody">
+            <tr><td colspan="5" style="color:var(--muted);">No data logged yet.</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // Dynamically use the same host as the page (works on laptop & phone on same Wi-Fi/hotspot)
+    const API_BASE = window.location.origin;
+
+    const ctx = document.getElementById('flowChart').getContext('2d');
+    const flowChart = new Chart(ctx, {
+      type: 'line',
+      data: {
+        labels: [],
+        datasets: [{
+          label: 'Flow Rate (L/min)',
+          data: [],
+          borderColor: '#2563eb',
+          backgroundColor: 'rgba(37, 99, 235, 0.12)',
+          borderWidth: 2,
+          fill: true,
+          tension: 0.25,
+          pointRadius: 3
+        }]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        scales: {
+          y: { beginAtZero: true, title: { display: true, text: 'L/min' } },
+          x: { title: { display: true, text: 'Time' } }
+        },
+        plugins: { legend: { display: false } }
+      }
+    });
+
+    async function fetchDashboard() {
+      try {
+        const res = await fetch(`${API_BASE}/api/dashboard`);
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        const data = await res.json();
+
+        // Connection status
+        const badge = document.getElementById('connBadge');
+        badge.classList.remove('offline');
+        document.getElementById('connText').textContent = 'API Online';
+
+        // Latest values
+        const latest = data.latest;
+        if (latest) {
+          document.getElementById('flowRate').textContent = Number(latest.flow_rate_lpm).toFixed(2);
+          document.getElementById('totalVol').textContent = Number(latest.total_volume_liters).toFixed(2);
+          document.getElementById('lastUpdated').textContent = `Last packet: ${latest.timestamp} UTC`;
+          document.getElementById('valveState').textContent = latest.valve_state;
+
+          const leakBadge = document.getElementById('leakBadge');
+          const status = latest.leak_status || 'NORMAL';
+          leakBadge.textContent = status;
+          leakBadge.className = 'badge ' + (
+            status === 'LEAK_CONFIRMED' ? 'leak' :
+            status === 'WARNING' ? 'warning' : 'normal'
+          );
+          document.getElementById('leakHint').textContent =
+            status === 'LEAK_CONFIRMED' ? 'Buzzer ON • Valve auto-shutoff requested' :
+            status === 'WARNING' ? 'Continuous low flow detected' :
+            'System normal';
+        }
+        document.getElementById('cmdValve').textContent = data.command_valve || 'OPEN';
+
+        // Chart
+        const history = data.history || [];
+        flowChart.data.labels = history.map(r => (r.timestamp || '').split(' ')[1] || r.timestamp);
+        flowChart.data.datasets[0].data = history.map(r => r.flow_rate_lpm);
+        flowChart.update('none');
+
+        // Alerts
+        const alertsEl = document.getElementById('alertsList');
+        const alerts = data.alerts || [];
+        if (alerts.length === 0) {
+          alertsEl.innerHTML = '<div class="empty-msg">No leak alerts recorded yet.</div>';
+        } else {
+          alertsEl.innerHTML = alerts.map(a => `
+            <div class="alert-item ${a.alert_type === 'BURST_SPIKE' ? 'burst' : ''}">
+              <strong>${a.alert_type === 'BURST_SPIKE' ? 'Burst Spike Detected' : 'Continuous Low Flow'}</strong>
+              <div>Flow: ${Number(a.flow_rate_at_trigger).toFixed(2)} L/min &bull; Auto-shutoff: ${a.auto_shutoff_triggered ? 'YES' : 'NO'}</div>
+              <div style="color:var(--muted);font-size:0.75rem;">${a.timestamp} UTC</div>
+            </div>
+          `).join('');
+        }
+
+        // Logs table (newest first)
+        const tbody = document.getElementById('logsTableBody');
+        if (history.length === 0) {
+          tbody.innerHTML = '<tr><td colspan="5" style="color:var(--muted);">No data logged yet.</td></tr>';
+        } else {
+          tbody.innerHTML = [...history].reverse().slice(0, 15).map(r => `
+            <tr>
+              <td>${r.timestamp}</td>
+              <td>${Number(r.flow_rate_lpm).toFixed(2)}</td>
+              <td>${Number(r.total_volume_liters).toFixed(2)}</td>
+              <td>${r.valve_state}</td>
+              <td><span class="badge ${r.leak_status === 'LEAK_CONFIRMED' ? 'leak' : r.leak_status === 'WARNING' ? 'warning' : 'normal'}">${r.leak_status}</span></td>
+            </tr>
+          `).join('');
+        }
+      } catch (err) {
+        const badge = document.getElementById('connBadge');
+        badge.classList.add('offline');
+        document.getElementById('connText').textContent = 'API Offline';
+      }
+    }
+
+    async function sendValveCommand(cmd) {
+      await fetch(`${API_BASE}/api/valve`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ command: cmd })
+      });
+      await fetchDashboard();
+    }
+
+    let simVolume = 18.60;
+    async function simulatePacket(mode) {
+      let flow = 4.25;
+      let status = 'NORMAL';
+      if (mode === 'SEEPAGE') { flow = 0.45; status = 'WARNING'; }
+      if (mode === 'BURST') { flow = 15.80; status = 'LEAK_CONFIRMED'; }
+      simVolume = Number((simVolume + flow / 30).toFixed(2));
+
+      await fetch(`${API_BASE}/api/telemetry`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          device_id: 'esp32_meter_01',
+          flow_rate_lpm: flow,
+          total_volume_liters: simVolume,
+          valve_state: document.getElementById('cmdValve').textContent === 'CLOSE' ? 'CLOSED' : 'OPEN',
+          leak_status: status
+        })
+      });
+      await fetchDashboard();
+    }
+
+    fetchDashboard();
+    setInterval(fetchDashboard, 2000);
+  </script>
+</body>
+</html>
