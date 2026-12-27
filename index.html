@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Smart Water Meter &amp; Leak Detector — Group 90</title>
-  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <title>Smart Water Meter & Leak Detector — Group 90</title>
+ <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
   <style>
     :root {
       --bg: #f4f6f9;
@@ -197,8 +197,8 @@
   <div class="container">
     <header>
       <div>
-        <h1>Smart Water Meter &amp; Leak Detector</h1>
-        <p>ESP32 Flow Telemetry &bull; Solenoid Shut-Off Valve &bull; Live SQLite Monitoring</p>
+        <h1>Smart Water Meter & Leak Detector</h1>
+        <p>ESP32 Flow Telemetry • Solenoid Shut-Off Valve • Live SQLite Monitoring</p>
       </div>
       <div id="connBadge" class="status-pill offline">
         <span class="dot"></span>
@@ -225,7 +225,7 @@
         <div style="margin: 6px 0 8px;">
           <span id="leakBadge" class="badge normal">NORMAL</span>
         </div>
-        <div class="card-sub" id="leakHint">Local buzzer &amp; LEDs synced</div>
+        <div class="card-sub" id="leakHint">Local buzzer & LEDs synced</div>
       </div>
 
       <div class="card">
@@ -273,7 +273,7 @@
         <table>
           <thead>
             <tr>
-              <th>Timestamp (UTC)</th>
+              <th>Timestamp (Local)</th>
               <th>Flow Rate (L/min)</th>
               <th>Total Volume (L)</th>
               <th>Valve State</th>
@@ -319,6 +319,20 @@
       }
     });
 
+    function formatLocalTime(utcStr) {
+      if (!utcStr) return '--';
+      const d = new Date(utcStr.replace(' ', 'T') + 'Z');
+      return d.toLocaleString('en-US', {
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+        hour: '2-digit',
+        minute: '2-digit',
+        second: '2-digit',
+        hour12: true
+      });
+    }
+
     async function fetchDashboard() {
       try {
         const res = await fetch(`${API_BASE}/api/dashboard`);
@@ -335,7 +349,7 @@
         if (latest) {
           document.getElementById('flowRate').textContent = Number(latest.flow_rate_lpm).toFixed(2);
           document.getElementById('totalVol').textContent = Number(latest.total_volume_liters).toFixed(2);
-          document.getElementById('lastUpdated').textContent = `Last packet: ${latest.timestamp} UTC`;
+          document.getElementById('lastUpdated').textContent = `Last packet: ${formatLocalTime(latest.timestamp)}`;
           document.getElementById('valveState').textContent = latest.valve_state;
 
           const leakBadge = document.getElementById('leakBadge');
@@ -354,7 +368,16 @@
 
         // Chart
         const history = data.history || [];
-        flowChart.data.labels = history.map(r => (r.timestamp || '').split(' ')[1] || r.timestamp);
+        flowChart.data.labels = history.map(r =>
+          r.timestamp
+            ? new Date(r.timestamp.replace(' ', 'T') + 'Z').toLocaleTimeString('en-US', {
+                hour: '2-digit',
+                minute: '2-digit',
+                second: '2-digit',
+                hour12: true
+              })
+            : ''
+        );
         flowChart.data.datasets[0].data = history.map(r => r.flow_rate_lpm);
         flowChart.update('none');
 
@@ -367,8 +390,8 @@
           alertsEl.innerHTML = alerts.map(a => `
             <div class="alert-item ${a.alert_type === 'BURST_SPIKE' ? 'burst' : ''}">
               <strong>${a.alert_type === 'BURST_SPIKE' ? 'Burst Spike Detected' : 'Continuous Low Flow'}</strong>
-              <div>Flow: ${Number(a.flow_rate_at_trigger).toFixed(2)} L/min &bull; Auto-shutoff: ${a.auto_shutoff_triggered ? 'YES' : 'NO'}</div>
-              <div style="color:var(--muted);font-size:0.75rem;">${a.timestamp} UTC</div>
+              <div>Flow: ${Number(a.flow_rate_at_trigger).toFixed(2)} L/min • Auto-shutoff: ${a.auto_shutoff_triggered ? 'YES' : 'NO'}</div>
+              <div style="color:var(--muted);font-size:0.75rem;">${formatLocalTime(a.timestamp)}</div>
             </div>
           `).join('');
         }
@@ -380,7 +403,7 @@
         } else {
           tbody.innerHTML = [...history].reverse().slice(0, 15).map(r => `
             <tr>
-              <td>${r.timestamp}</td>
+              <td>${formatLocalTime(r.timestamp)}</td>
               <td>${Number(r.flow_rate_lpm).toFixed(2)}</td>
               <td>${Number(r.total_volume_liters).toFixed(2)}</td>
               <td>${r.valve_state}</td>
